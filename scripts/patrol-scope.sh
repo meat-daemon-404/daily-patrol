@@ -57,6 +57,11 @@ fi
 BASE_SHORT=$(git rev-parse --short "$BASE")
 BASE_DATE=$(git show -s --format=%ci "$BASE")
 
+# 清单和计数统一比较整个仓库，不受 diff.relative 和 diff.renames 偏好影响。
+scope_diff() {
+  git diff --no-relative --find-renames "$@" "$BASE" "$TARGET" --
+}
+
 echo "=== 基线 ==="
 echo "基线: $BASE_SHORT ($BASE_DATE)"
 echo "目标: $BRANCH ($(git rev-parse --short "$TARGET"))"
@@ -67,13 +72,13 @@ git log --oneline "$BASE..$TARGET" --
 echo
 
 echo "=== 变更文件（A=新增 M=修改 D=删除） ==="
-git diff --name-status "$BASE" "$TARGET" --
+scope_diff --name-status
 echo
 
 echo "=== 新增文件清单（优先审计面） ==="
-git diff --name-only --diff-filter=A "$BASE" "$TARGET" -- | sed 's/^/  /'
+scope_diff --name-only --diff-filter=A | sed 's/^/  /'
 echo
 
-NEW_COUNT=$(git diff --name-status --diff-filter=A "$BASE" "$TARGET" -- | wc -l | tr -d ' ')
-ALL_COUNT=$(git diff --name-only "$BASE" "$TARGET" -- | wc -l | tr -d ' ')
+NEW_COUNT=$(scope_diff --name-status --diff-filter=A | wc -l | tr -d ' ')
+ALL_COUNT=$(scope_diff --name-only | wc -l | tr -d ' ')
 echo "=== 汇总: 提交 $(git rev-list --count "$BASE..$TARGET" --) 笔 · 变更 $ALL_COUNT 文件 · 其中新增 $NEW_COUNT ==="
