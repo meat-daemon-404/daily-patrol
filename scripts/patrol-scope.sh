@@ -23,7 +23,28 @@ BRANCH="${2:-HEAD}"
 command -v git >/dev/null 2>&1 || { echo "错误: 需要 git" >&2; exit 3; }
 TARGET=$(git rev-parse --verify --end-of-options "${BRANCH}^{commit}" 2>/dev/null) || { echo "错误: 分支/引用不存在: $BRANCH" >&2; exit 3; }
 
+# git --before 会自动归一化不存在的日期（如 2 月 30 日），导致漏报提交。
+valid_date() {
+  local year month day last
+  year=$((10#${1:0:4}))
+  month=$((10#${1:5:2}))
+  day=$((10#${1:8:2}))
+  case "$month" in
+    2)
+      last=28
+      if (( year % 400 == 0 || (year % 4 == 0 && year % 100 != 0) )); then
+        last=29
+      fi
+      ;;
+    4|6|9|11) last=30 ;;
+    1|3|5|7|8|10|12) last=31 ;;
+    *) return 1 ;;
+  esac
+  (( year > 0 && day >= 1 && day <= last ))
+}
+
 if [[ "$SINCE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+  valid_date "$SINCE" || { echo "错误: 无效日期: $SINCE" >&2; exit 2; }
   BASE=$(git rev-list -1 --before="${SINCE} 23:59:59" "$TARGET" --) || exit 3
   if [ -z "${BASE:-}" ]; then
     echo "错误: $BRANCH 上找不到 $SINCE 之前的提交" >&2

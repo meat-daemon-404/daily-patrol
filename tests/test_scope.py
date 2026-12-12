@@ -52,6 +52,19 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(before, self.git("status", "--porcelain"))
         self.assertEqual((self.root / "main").read_text(), "dirty")
 
+    def test_invalid_dates_do_not_silently_change_the_baseline(self):
+        for date in ("2025-02-29", "2025-02-30", "2025-04-31", "2025-00-01",
+                     "2025-01-00", "2025-13-01", "2100-02-29", "0000-01-01"):
+            with self.subTest(date=date):
+                self.assertEqual(self.scope(date, status=2), "")
+
+    def test_valid_dates_include_leap_days_and_leading_zeroes(self):
+        self.scope("2000-02-29", status=3)  # valid, but before this repository
+        self.scope("2024-02-29", status=3)
+        self.scope("2028-02-29")
+        self.scope("2025-08-09")
+        self.scope("2025-09-08")
+
     def test_bad_inputs(self):
         self.scope(status=2)
         self.scope("HEAD", "main", "extra", status=2)
