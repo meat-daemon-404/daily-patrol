@@ -33,8 +33,8 @@ class ScopeTest(unittest.TestCase):
         return subprocess.check_output(["git", *args], cwd=self.root,
                                        env=self.env, text=True).strip()
 
-    def scope(self, *args, status=0):
-        result = subprocess.run(["bash", SCRIPT, *args], cwd=self.root,
+    def scope(self, *args, status=0, cwd=None):
+        result = subprocess.run(["bash", SCRIPT, *args], cwd=cwd or self.root,
                                 env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, status, result.stderr)
         return result.stdout
@@ -51,6 +51,27 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(output, self.scope("HEAD~1"))
         self.assertEqual(before, self.git("status", "--porcelain"))
         self.assertEqual((self.root / "main").read_text(), "dirty")
+
+    def test_repo_wide_scope_and_renames_ignore_local_diff_preferences(self):
+        docs = self.root / "docs"
+        docs.mkdir()
+        self.git("config", "core.quotePath", "false")
+        self.git("mv", "new file", "docs/新 文档.md")
+        (self.root / "main").write_text("edited")
+        (self.root / "root file").write_text("new")
+        self.git("add", ".")
+        self.git("commit", "-qm", "move a file and change files outside docs")
+
+        expected = self.scope("HEAD~1")
+        self.assertIn("R100\tnew file\tdocs/新 文档.md\n", expected)
+        self.assertIn("M\tmain\n", expected)
+        self.assertIn("  root file\n", expected)
+        self.assertIn("提交 1 笔 · 变更 3 文件 · 其中新增 1", expected)
+        for relative, renames in (("true", "true"), ("false", "false"), ("true", "false")):
+            with self.subTest(relative=relative, renames=renames):
+                self.git("config", "diff.relative", relative)
+                self.git("config", "diff.renames", renames)
+                self.assertEqual(self.scope("HEAD~1", cwd=docs), expected)
 
     def test_invalid_dates_do_not_silently_change_the_baseline(self):
         for date in ("2025-02-29", "2025-02-30", "2025-04-31", "2025-00-01",
