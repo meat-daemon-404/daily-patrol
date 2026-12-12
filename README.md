@@ -30,7 +30,7 @@ cd /path/to/repository
 bash ~/.claude/skills/daily-patrol/scripts/patrol-scope.sh HEAD~1 HEAD
 ```
 
-Use `bash <path-to-script> <since-ref|YYYY-MM-DD> [target]`. The baseline can be a commit, tag, or branch. A date selects the last commit by the end of that day in local time on the target history. The target defaults to `HEAD`.
+Use `bash <path-to-script> <since-ref|YYYY-MM-DD> [target]`. The baseline can be a commit, tag, or branch. A date selects the last commit by the end of that day in local time on the target history. The target defaults to `HEAD`. Invalid calendar dates (for example, `2025-02-29`) exit with status 2 instead of silently selecting a different baseline.
 
 ## Repository Structure
 
