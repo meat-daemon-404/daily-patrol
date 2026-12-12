@@ -8,7 +8,7 @@
 
 ## 6-Step Patrol Workflow (`SKILL.md`)
 
-1. **Scope Discovery (`scripts/patrol-scope.sh`)**: Enumerates active git repositories, branch divergence (`ahead`/`behind`), dirty worktree files, and recent commit velocity without altering working trees.
+1. **Scope Discovery (`scripts/patrol-scope.sh`)**: Reports commits, changed paths and newly added files since a baseline in one Git repository. It compares committed snapshots, not staged or uncommitted changes.
 2. **Tiered Verification (`T1`–`T4`)**:
    - **`T1` Static & Type Gates**: Typechecks, lints, schema validators, and doc-contract checks.
    - **`T2` Fast Unit Tests**: Pure in-memory unit suites (`< 30s`).
@@ -25,9 +25,12 @@
 # Clone directly into your agent's skills directory (Claude Code / Codex / Cursor / ZCode)
 git clone https://github.com/meat-daemon-404/daily-patrol.git ~/.claude/skills/daily-patrol
 
-# Or run the scope scanner directly on any workspace root
-bash scripts/patrol-scope.sh /path/to/workspace
+# From inside the repository you want to inspect (requires at least two commits):
+cd /path/to/repository
+bash ~/.claude/skills/daily-patrol/scripts/patrol-scope.sh HEAD~1 HEAD
 ```
+
+Use `bash <path-to-script> <since-ref|YYYY-MM-DD> [target]`. The baseline can be a commit, tag, or branch. A date selects the last commit by the end of that day in local time on the target history. The target defaults to `HEAD`.
 
 ## Repository Structure
 
@@ -35,7 +38,7 @@ bash scripts/patrol-scope.sh /path/to/workspace
 daily-patrol/
 ├── SKILL.md                        # Core 6-step patrol workflow & agent execution rules
 ├── scripts/
-│   └── patrol-scope.sh             # Read-only multi-repo git & toolchain discovery script
+│   └── patrol-scope.sh             # Read-only Git baseline comparison for one repository
 └── references/
     ├── triage.md                   # 5-bucket failure classification & two-run flake protocol
     └── report-template.md          # Standardized Markdown patrol report template
