@@ -21,6 +21,17 @@ SINCE="$1"
 BRANCH="${2:-HEAD}"
 
 command -v git >/dev/null 2>&1 || { echo "错误: 需要 git" >&2; exit 3; }
+
+# 同名标签会被 Git 优先选中，不能把它当成用户指定的分支。保留 ~、^ 后缀供消歧。
+check_ref_name() {
+  local name="${1%%[~^]*}"
+  if git show-ref --verify --quiet -- "refs/heads/$name" "refs/tags/$name" 2>/dev/null; then
+    echo "错误: 分支和标签同名: $name。请明确使用 refs/heads/$1 或 refs/tags/$1" >&2
+    exit 3
+  fi
+}
+
+check_ref_name "$BRANCH"
 TARGET=$(git rev-parse --verify --end-of-options "${BRANCH}^{commit}" 2>/dev/null) || { echo "错误: 分支/引用不存在: $BRANCH" >&2; exit 3; }
 
 # git --before 会自动归一化不存在的日期（如 2 月 30 日），导致漏报提交。
@@ -51,6 +62,7 @@ if [[ "$SINCE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
     exit 3
   fi
 else
+  check_ref_name "$SINCE"
   BASE=$(git rev-parse --verify --end-of-options "${SINCE}^{commit}" 2>/dev/null) || { echo "错误: 基线引用不存在: $SINCE" >&2; exit 3; }
 fi
 

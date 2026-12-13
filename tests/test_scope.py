@@ -33,10 +33,12 @@ class ScopeTest(unittest.TestCase):
         return subprocess.check_output(["git", *args], cwd=self.root,
                                        env=self.env, text=True).strip()
 
-    def scope(self, *args, status=0, cwd=None):
+    def scope(self, *args, status=0, cwd=None, errors=()):
         result = subprocess.run(["bash", SCRIPT, *args], cwd=cwd or self.root,
                                 env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, status, result.stderr)
+        for message in errors:
+            self.assertIn(message, result.stderr)
         return result.stdout
 
     def test_target_and_baseline(self):
@@ -51,6 +53,20 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(output, self.scope("HEAD~1"))
         self.assertEqual(before, self.git("status", "--porcelain"))
         self.assertEqual((self.root / "main").read_text(), "dirty")
+
+    def test_branch_and_tag_with_the_same_name_require_explicit_refs(self):
+        self.git("branch", "release")  # branch at HEAD, annotated tag at HEAD~1
+        names = ("refs/heads/release", "refs/tags/release")
+        for warnings in ("true", "false"):
+            self.git("config", "core.warnAmbiguousRefs", warnings)
+            for args in (("release",), ("release^0",), ("HEAD~1", "release"),
+                         ("HEAD~1", "release~0")):
+                with self.subTest(warnings=warnings, args=args):
+                    self.assertEqual(self.scope(*args, status=3, errors=names), "")
+
+        report = self.scope("refs/tags/release", "refs/heads/release")
+        self.assertIn("提交 1 笔 · 变更 2 文件 · 其中新增 1", report)
+        self.assertIn("提交 0 笔", self.scope("HEAD~1", "refs/tags/release"))
 
     def test_repo_wide_scope_and_renames_ignore_local_diff_preferences(self):
         docs = self.root / "docs"
