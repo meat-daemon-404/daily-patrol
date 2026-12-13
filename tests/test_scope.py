@@ -73,6 +73,36 @@ class ScopeTest(unittest.TestCase):
                 self.git("config", "diff.renames", renames)
                 self.assertEqual(self.scope("HEAD~1", cwd=docs), expected)
 
+    def test_committed_submodule_pins_are_never_hidden(self):
+        # Synthetic gitlinks: no clone, checkout or access to another repository.
+        old = self.git("rev-parse", "HEAD~1")
+        new = self.git("rev-parse", "HEAD")
+        for name in ("added", "library", "removed"):
+            self.git("config", "-f", ".gitmodules", f"submodule.{name}.path", f"deps/{name}")
+        self.git("add", ".gitmodules")
+        for name in ("library", "removed"):
+            self.git("update-index", "--add", "--cacheinfo", f"160000,{old},deps/{name}")
+        self.git("commit", "-qm", "initial pins")
+        for name in ("library", "added"):
+            self.git("update-index", "--add", "--cacheinfo", f"160000,{new},deps/{name}")
+        self.git("update-index", "--force-remove", "deps/removed")
+        self.git("commit", "-qm", "update pins")
+
+        expected = self.scope("HEAD~1")
+        self.assertIn("A\tdeps/added\nM\tdeps/library\nD\tdeps/removed\n", expected)
+        self.assertIn("  deps/added\n", expected)
+        self.assertIn("提交 1 笔 · 变更 3 文件 · 其中新增 1", expected)
+        for key in ("diff.ignoreSubmodules", "submodule.added.ignore"):
+            with self.subTest(key=key):
+                self.git("config", key, "all")
+                actual = self.scope("HEAD~1")
+                self.assertEqual(self.git("config", "--get", key), "all")
+                self.git("config", "--unset", key)
+                self.assertEqual(actual, expected)
+
+        self.git("config", "-f", ".gitmodules", "submodule.library.ignore", "all")
+        self.assertEqual(self.scope("HEAD~1"), expected)
+
     def test_invalid_dates_do_not_silently_change_the_baseline(self):
         for date in ("2025-02-29", "2025-02-30", "2025-04-31", "2025-00-01",
                      "2025-01-00", "2025-13-01", "2100-02-29", "0000-01-01"):

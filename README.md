@@ -34,6 +34,8 @@ Use `bash <path-to-script> <since-ref|YYYY-MM-DD> [target]`. The baseline can be
 
 The report covers the whole repository even when run from a subdirectory. Git-detected renames (`R`) count as one change, not as new files. These rules hold regardless of your `diff.relative` and `diff.renames` settings.
 
+A changed submodule commit counts as one changed path, even when `diff.ignoreSubmodules` or a per-submodule ignore rule hides it from normal diffs. The report compares only the recorded commits; it does not fetch or inspect files inside submodules.
+
 ## Repository Structure
 
 ```text
