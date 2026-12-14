@@ -45,7 +45,23 @@ valid_date() {
 
 if [[ "$SINCE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
   valid_date "$SINCE" || { echo "错误: 无效日期: $SINCE" >&2; exit 2; }
-  BASE=$(git rev-list -1 --before="${SINCE} 23:59:59" "$TARGET" --) || exit 3
+  # 本地 23:59:59 可能因夏令时重复或不存在。按巡查时区比较提交时间的日历日期。
+  cutoff=${SINCE//-/}
+  # 对 Git 可准确解析的年份，先跳过 UTC 日末 24 小时以后的提交，避免把长历史
+  # 全部传给 Bash。这里只设宽松上界，实际基线由下面的本地日期决定。
+  limit=
+  if (( 10#$cutoff >= 19700101 && 10#$cutoff < 21000101 )); then
+    utc=$(TZ=UTC git rev-parse --before="$SINCE 23:59:59") || exit 3
+    limit="--min-age=$((${utc#*=} + 86400))"
+  fi
+  BASE=""
+  while read -r day commit; do
+    if (( 10#$day <= 10#$cutoff )); then
+      BASE=$commit
+      break
+    fi
+  done < <(git rev-list --no-commit-header --format='%cd %H' --date=format-local:%Y%m%d \
+                        ${limit:+"$limit"} "$TARGET" --)
   if [ -z "${BASE:-}" ]; then
     echo "错误: $BRANCH 上找不到 $SINCE 之前的提交" >&2
     exit 3

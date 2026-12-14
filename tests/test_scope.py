@@ -86,6 +86,33 @@ class ScopeTest(unittest.TestCase):
         self.scope("2025-08-09")
         self.scope("2025-09-08")
 
+    def test_date_uses_local_commit_days_across_clock_changes(self):
+        # Synthetic POSIX time zones: the final hour is skipped, then repeated.
+        cases = (
+            ("STD2DST1,M3.5.6/23,M10.5.0/0", "2025-03-29",
+             ("2025-03-30T00:59:59Z", "2025-03-30T01:00:00Z")),
+            ("STD4DST3,M9.1.0/0,M4.1.0/0", "2025-04-05",
+             ("2025-04-06T02:59:59Z", "2025-04-06T03:59:59Z", "2025-04-06T04:00:00Z")),
+        )
+        for zone, day, timestamps in cases:
+            with self.subTest(zone=zone):
+                self.env["TZ"] = zone
+                for index, timestamp in enumerate(timestamps):
+                    self.env["GIT_COMMITTER_DATE"] = timestamp
+                    (self.root / f"{day}-{index}.txt").write_text(timestamp)
+                    self.git("add", ".")
+                    self.git("commit", "-qm", timestamp)
+                # Some Git builds do not support POSIX TZ transition rules.
+                midnight = self.git("show", "-s", "--format=%cd",
+                                    "--date=format-local:%H:%M:%S", "HEAD")
+                if midnight != "00:00:00":
+                    self.skipTest("Git does not support these TZ rules")
+                self.assertEqual(self.scope(day), self.scope("HEAD~1"))
+
+    def test_date_years_are_not_reinterpreted_by_git(self):
+        self.assertEqual(self.scope("1900-01-01", status=3), "")
+        self.assertEqual(self.scope("9999-12-31"), self.scope("HEAD"))
+
     def test_bad_inputs(self):
         self.scope(status=2)
         self.scope("HEAD", "main", "extra", status=2)
