@@ -107,6 +107,24 @@ class ScopeTest(unittest.TestCase):
                 self.git("config", "diff.renames", renames)
                 self.assertEqual(self.scope("HEAD~1", cwd=docs), expected)
 
+    def test_commit_subjects_match_the_reports_utf8_encoding(self):
+        first = "Résumé — 巡查"
+        second = "Réunion déjà clôturée"
+        self.git("commit", "--allow-empty", "-qm", first)
+        message_file = self.root / ".git" / "legacy-message"
+        message_file.write_bytes((second + "\n").encode("iso-8859-1"))
+        self.git("-c", "i18n.commitEncoding=ISO-8859-1", "commit",
+                 "--allow-empty", "-qF", str(message_file))
+
+        expected = self.scope("HEAD~2")
+        self.assertIn(first, expected)
+        self.assertIn(second, expected)
+        for encoding in ("ISO-8859-1", "ISO-8859-15"):
+            with self.subTest(encoding=encoding):
+                self.git("config", "i18n.logOutputEncoding", encoding)
+                self.assertEqual(self.scope("HEAD~2"), expected)
+                self.assertEqual(self.git("config", "i18n.logOutputEncoding"), encoding)
+
     def test_committed_submodule_pins_are_never_hidden(self):
         # Synthetic gitlinks: no clone, checkout or access to another repository.
         old = self.git("rev-parse", "HEAD~1")
