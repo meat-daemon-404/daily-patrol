@@ -30,6 +30,8 @@ cd /path/to/repository
 bash ~/.claude/skills/daily-patrol/scripts/patrol-scope.sh HEAD~1 HEAD
 ```
 
+If a local branch and tag share a name, use a full ref for the baseline or target (for example, `refs/heads/release` or `refs/tags/release`). The script exits with status 3 for an ambiguous shorthand rather than silently choosing the tag. Explicit refs, such as `refs/heads/release` and `heads/release`, and complete object IDs still resolve as in Git.
+
 Use `bash <path-to-script> <since-ref|YYYY-MM-DD> [target]`. The baseline can be a commit, tag, or branch. A date selects the last commit by the end of that day in local time on the target history. The target defaults to `HEAD`. Invalid calendar dates (for example, `2025-02-29`) exit with status 2 instead of silently selecting a different baseline.
 
 The report covers the whole repository even when run from a subdirectory. Git-detected renames (`R`) count as one change, not as new files. These rules hold regardless of your `diff.relative` and `diff.renames` settings.
