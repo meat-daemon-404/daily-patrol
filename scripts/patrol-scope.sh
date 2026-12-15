@@ -112,7 +112,8 @@ fi
 echo
 
 echo "=== 新增提交（自基线以来） ==="
-git log --oneline "$BASE..$TARGET" --
+# 报告标题为 UTF-8，提交摘要也需使用同一编码。
+git log --encoding=UTF-8 --oneline "$BASE..$TARGET" --
 echo
 
 echo "=== 变更文件（A=新增 M=修改 D=删除） ==="
