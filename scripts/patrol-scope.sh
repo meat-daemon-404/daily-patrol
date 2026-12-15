@@ -72,6 +72,7 @@ fi
 
 BASE_SHORT=$(git rev-parse --short "$BASE")
 BASE_DATE=$(git show -s --format=%ci "$BASE")
+SHALLOW=$(git rev-parse --is-shallow-repository)
 
 # 清单和计数统一比较整个仓库，不受 diff.relative 和 diff.renames 偏好影响。
 scope_diff() {
@@ -81,6 +82,9 @@ scope_diff() {
 echo "=== 基线 ==="
 echo "基线: $BASE_SHORT ($BASE_DATE)"
 echo "目标: $BRANCH ($(git rev-parse --short "$TARGET"))"
+if [[ "$SHALLOW" == true && "$BASE" != "$TARGET" ]]; then
+  echo "提示: 浅仓库只列出和统计本地可见的提交，结果可能与完整历史不同。文件清单仍按上述两个快照比较。"
+fi
 echo
 
 echo "=== 新增提交（自基线以来） ==="

@@ -121,6 +121,27 @@ class ScopeTest(unittest.TestCase):
         self.scope("HEAD", "HEAD^{tree}", status=3)
         self.scope("2024-12-31", status=3)
 
+    def test_shallow_history_qualifies_commit_counts_not_snapshots(self):
+        for day in (3, 4):
+            self.git("commit", "--allow-empty", "-qm", f"day {day}")
+        full = self.scope("release")
+        self.assertNotIn("浅仓库", full)
+        self.assertIn("提交 3 笔 · 变更 2 文件 · 其中新增 1", full)
+        self.assertIn("提交 0 笔", self.scope("HEAD", "release"))
+
+        # Both endpoints resolve, but Git stops walking history at day 3.
+        boundary = self.git("rev-parse", "HEAD~1")
+        (self.root / ".git" / "shallow").write_text(boundary + "\n")
+        report = self.scope("release")
+        self.assertIn("浅仓库", report)
+        self.assertIn("本地可见", report)
+        self.assertIn("提交 2 笔 · 变更 2 文件 · 其中新增 1", report)
+        self.assertIn("  new file\n", report)
+        reverse = self.scope("HEAD", "release")
+        self.assertIn("浅仓库", reverse)
+        self.assertIn("提交 1 笔", reverse)
+        self.assertNotIn("浅仓库", self.scope("HEAD"))
+
 
 if __name__ == "__main__":
     unittest.main()
