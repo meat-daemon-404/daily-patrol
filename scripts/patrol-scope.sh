@@ -76,7 +76,8 @@ SHALLOW=$(git rev-parse --is-shallow-repository)
 
 # 清单和计数统一比较整个仓库，不受 diff.relative 和 diff.renames 偏好影响。
 scope_diff() {
-  git diff --no-relative --find-renames "$@" "$BASE" "$TARGET" --
+  # 只比较两次提交中的子模块指针，不能因本地忽略设置而漏报。
+  git diff --no-relative --find-renames --ignore-submodules=none "$@" "$BASE" "$TARGET" --
 }
 
 echo "=== 基线 ==="
