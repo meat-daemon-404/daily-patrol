@@ -34,7 +34,7 @@ If a local branch and tag share a name, use a full ref for the baseline or targe
 
 Use `bash <path-to-script> <since-ref|YYYY-MM-DD> [target]`. The baseline can be a commit, tag, or branch. A date selects the last commit by the end of that day in local time on the target history. The target defaults to `HEAD`. Invalid calendar dates (for example, `2025-02-29`) exit with status 2 instead of silently selecting a different baseline.
 
-The report covers the whole repository even when run from a subdirectory. Git-detected renames (`R`) count as one change, not as new files. These rules hold regardless of your `diff.relative` and `diff.renames` settings.
+The report covers the whole repository even when run from a subdirectory. Git-detected renames (`R`) count as one change, not as new files. These rules hold regardless of your `diff.relative` and `diff.renames` settings. A valid `diff.orderFile` still controls ordering. If the configured file is missing from an otherwise accessible directory, Patrol warns and uses the default order without changing Git settings.
 
 A changed submodule commit counts as one changed path, even when `diff.ignoreSubmodules` or a per-submodule ignore rule hides it from normal diffs. The report compares only the recorded commits; it does not fetch or inspect files inside submodules.
 

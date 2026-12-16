@@ -86,6 +86,20 @@ class ScopeTest(unittest.TestCase):
                 report = self.scope("refs/tags/release", alias)
                 self.assertIn(f"目标: {alias} ({short})", report)
 
+    def test_missing_diff_order_file_does_not_abort_the_report(self):
+        nested = self.root / "nested"
+        nested.mkdir()
+        order = self.root / "report order"
+        expected = self.scope("HEAD~1")
+        order.write_text("new file\n")
+        self.env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="diff.orderFile",
+                        GIT_CONFIG_VALUE_0=order.name)
+        report = self.scope("HEAD~1", cwd=nested)
+        self.assertLess(report.index("A\tnew file"), report.index("M\tmain"))
+        order.unlink()
+        for cwd in (self.root, nested):
+            self.assertEqual(self.scope("HEAD~1", cwd=cwd, errors=("diff.orderFile",)), expected)
+
     def test_repo_wide_scope_and_renames_ignore_local_diff_preferences(self):
         docs = self.root / "docs"
         docs.mkdir()
