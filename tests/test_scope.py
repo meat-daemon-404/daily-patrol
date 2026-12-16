@@ -68,6 +68,41 @@ class ScopeTest(unittest.TestCase):
         self.assertIn("提交 1 笔 · 变更 2 文件 · 其中新增 1", report)
         self.assertIn("提交 0 笔", self.scope("HEAD~1", "refs/tags/release"))
 
+    def test_remote_tracking_shorthand_requires_explicit_refs_when_ambiguous(self):
+        old = self.git("rev-parse", "HEAD~1")
+        head = self.git("rev-parse", "HEAD")
+        nested = self.root / "nested"
+        nested.mkdir()
+        self.git("update-ref", "refs/remotes/origin/main", head)
+        self.assertIn("提交 0 笔", self.scope("origin/main", cwd=nested))
+        self.git("tag", "origin/main", old)
+        for warnings in ("true", "false"):
+            self.git("config", "core.warnAmbiguousRefs", warnings)
+            for args in (("origin/main",), ("origin/main^0", "main"),
+                         ("HEAD~1", "origin/main"), ("HEAD~1", "origin/main~0")):
+                with self.subTest(warnings=warnings, args=args):
+                    self.assertEqual(self.scope(*args, status=3, cwd=nested,
+                                                errors=("refs/remotes/origin/main", "refs/tags/origin/main")), "")
+        self.assertIn("提交 1 笔", self.scope("refs/tags/origin/main", "refs/remotes/origin/main", cwd=nested))
+        self.assertIn("提交 0 笔", self.scope("remotes/origin/main", head))
+        self.assertIn("提交 1 笔", self.scope(old, "refs/remotes/origin/main"))
+        self.git("tag", "-d", "origin/main")
+        self.git("branch", "origin/main", old)
+        self.assertEqual(self.scope("origin/main", status=3,
+                                    errors=("refs/remotes/origin/main", "refs/heads/origin/main")), "")
+
+    def test_remote_head_alias_and_unique_slash_name(self):
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+        self.assertIn("提交 0 笔", self.scope("origin"))
+        self.git("tag", "origin", "HEAD~1")
+        self.assertEqual(self.scope("origin", status=3,
+                                    errors=("refs/remotes/origin/HEAD", "refs/tags/origin")), "")
+        self.assertIn("提交 1 笔", self.scope("refs/tags/origin", "refs/remotes/origin/HEAD"))
+        self.git("tag", "other/topic", "HEAD~1")
+        self.git("update-ref", "refs/remotes/other/topic/child", "HEAD")
+        self.assertIn("提交 1 笔", self.scope("other/topic"))
+
     def test_exact_refs_and_full_object_ids_keep_git_precedence(self):
         head = self.git("rev-parse", "HEAD")
         previous = self.git("rev-parse", "HEAD~1")
