@@ -93,14 +93,43 @@ else
   BASE=$(git rev-parse --verify --end-of-options "${SINCE}^{commit}" 2>/dev/null) || { echo "错误: 基线引用不存在: $SINCE" >&2; exit 3; }
 fi
 
+# 排序文件只影响显示顺序。仅在其所在目录可检查且文件确实缺失时回退。
+default_order=false
+if IFS= read -r -d '' order_file < <(git config --null --path --get diff.orderFile) &&
+   [[ -n "$order_file" && "$order_file" != *'\'* ]]; then
+  # Git 使用工作树根目录；无工作树时相对调用目录。
+  order_root=$(
+    (git rev-parse --show-toplevel 2>/dev/null || printf '.\n') && printf .
+  ) || exit 3
+  order_root=${order_root%$'\n.'}
+  order_parent=.
+  if [[ "$order_file" == */* ]]; then
+    order_parent=${order_file%/*}
+    order_parent=${order_parent:-/}
+  fi
+  if (cd -- "$order_root" && [[ -d "$order_parent" && -r "$order_parent" && -x "$order_parent" &&
+      ! -e "$order_file" && ! -L "$order_file" ]]); then
+    default_order=true
+    echo "提示: Git 的 diff.orderFile 文件不存在，按默认文件顺序生成报告。" >&2
+  fi
+fi
+
+report_git() {
+  if [[ "$default_order" == true ]]; then
+    git -c diff.orderFile=/dev/null "$@"
+  else
+    git "$@"
+  fi
+}
+
 BASE_SHORT=$(git rev-parse --short "$BASE")
-BASE_DATE=$(git show -s --format=%ci "$BASE")
+BASE_DATE=$(report_git show -s --format=%ci "$BASE")
 SHALLOW=$(git rev-parse --is-shallow-repository)
 
 # 清单和计数统一比较整个仓库，不受 diff.relative 和 diff.renames 偏好影响。
 scope_diff() {
   # 只比较两次提交中的子模块指针，不能因本地忽略设置而漏报。
-  git diff --no-relative --find-renames --ignore-submodules=none "$@" "$BASE" "$TARGET" --
+  report_git diff --no-relative --find-renames --ignore-submodules=none "$@" "$BASE" "$TARGET" --
 }
 
 echo "=== 基线 ==="
@@ -113,7 +142,7 @@ echo
 
 echo "=== 新增提交（自基线以来） ==="
 # 报告标题为 UTF-8，提交摘要也需使用同一编码。
-git log --encoding=UTF-8 --oneline "$BASE..$TARGET" --
+report_git log --encoding=UTF-8 --oneline "$BASE..$TARGET" --
 echo
 
 echo "=== 变更文件（A=新增 M=修改 D=删除） ==="
