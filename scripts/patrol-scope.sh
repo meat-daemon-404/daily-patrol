@@ -156,3 +156,12 @@ echo
 NEW_COUNT=$(scope_diff --name-status --diff-filter=A | wc -l | tr -d ' ')
 ALL_COUNT=$(scope_diff --name-only | wc -l | tr -d ' ')
 echo "=== 汇总: 提交 $(git rev-list --count "$BASE..$TARGET" --) 笔 · 变更 $ALL_COUNT 文件 · 其中新增 $NEW_COUNT ==="
+
+# 仅补充已生成的报告。不改动两个引用或原有清单，也不把祖先检查失败当作分叉。
+if [[ "$SHALLOW" == false && "$BASE" != "$TARGET" ]]; then
+  if ancestry_output=$(GIT_NO_LAZY_FETCH=1 git merge-base --is-ancestor "$BASE" "$TARGET" 2>&1); then
+    :
+  elif [[ $? == 1 && -z "$ancestry_output" ]]; then
+    (printf '%s\n' "提示: 基线不是目标的祖先。提交清单仅列出目标可达、基线不可达的提交；文件清单比较两个快照的净差异。" >&2) || :
+  fi
+fi

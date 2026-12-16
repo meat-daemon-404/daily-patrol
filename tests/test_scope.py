@@ -86,6 +86,31 @@ class ScopeTest(unittest.TestCase):
                 report = self.scope("refs/tags/release", alias)
                 self.assertIn(f"目标: {alias} ({short})", report)
 
+    def test_non_ancestor_scope_explains_commits_and_file_diff(self):
+        self.git("branch", "baseline")
+        self.git("switch", "-qc", "target", "release")
+        (self.root / "target only.txt").write_text("independent branch data")
+        self.git("add", "--", "target only.txt")
+        self.git("commit", "-qm", "target branch")
+        args = ("baseline", "target")
+        report = subprocess.run(["bash", SCRIPT, *args], cwd=self.root, env=self.env,
+                                capture_output=True, text=True, check=True)
+        self.assertIn("基线不是目标的祖先", report.stderr)
+        self.assertIn("目标可达、基线不可达的提交", report.stderr)
+        self.assertIn("两个快照的净差异", report.stderr)
+        self.assertIn("target branch", report.stdout)
+        self.assertNotIn("day 2", report.stdout)
+        self.assertIn("D\tnew file\n", report.stdout)
+        self.assertIn("A\ttarget only.txt\n", report.stdout)
+
+        # A shallow boundary is not evidence of divergent history.
+        boundary = self.git("rev-parse", "target")
+        (self.root / ".git" / "shallow").write_text(boundary + "\n")
+        shallow = subprocess.run(["bash", SCRIPT, *args], cwd=self.root, env=self.env,
+                                 capture_output=True, text=True, check=True)
+        self.assertIn("浅仓库", shallow.stdout)
+        self.assertEqual(shallow.stderr, "")
+
     def test_missing_diff_order_file_does_not_abort_the_report(self):
         nested = self.root / "nested"
         nested.mkdir()
