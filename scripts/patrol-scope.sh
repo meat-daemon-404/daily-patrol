@@ -22,10 +22,28 @@ BRANCH="${2:-HEAD}"
 
 command -v git >/dev/null 2>&1 || { echo "错误: 需要 git" >&2; exit 3; }
 
-# 同名标签会被 Git 优先选中，不能把它当成用户指定的分支。保留 ~、^ 后缀供消歧。
+# 同名标签会被 Git 优先选中，不能把它当成用户指定的本地或远程跟踪分支。
+# 保留 ~、^ 后缀供消歧，只比较实际匹配的完整 ref，不计入前缀下的其他分支。
 check_ref_name() {
-  local name="${1%%[~^]*}"
-  git show-ref --verify --quiet -- "refs/heads/$name" "refs/tags/$name" 2>/dev/null || return 0
+  local name="${1%%[~^]*}" refs ref head="" tag="" remote=""
+  refs=$(git for-each-ref --format='%(refname)' -- \
+     "refs/heads/$name" "refs/tags/$name" 2>/dev/null) || return 0
+  while IFS= read -r ref; do
+    case "$ref" in
+      "refs/heads/$name") head=$ref ;;
+      "refs/tags/$name") tag=$ref ;;
+    esac
+  done <<< "$refs"
+  [[ -n "$head" || -n "$tag" ]] || return 0
+  # Do exact remote lookups only when a local name can collide. Enumerating
+  # the whole refs/remotes/origin prefix for shorthand "origin" is costly.
+  if git show-ref --verify --quiet -- "refs/remotes/$name" 2>/dev/null; then
+    remote="refs/remotes/$name"
+  elif git show-ref --verify --quiet -- "refs/remotes/$name/HEAD" 2>/dev/null; then
+    remote="refs/remotes/$name/HEAD"
+  else
+    [[ -n "$head" && -n "$tag" ]] || return 0
+  fi
 
   # Git 对明确引用、伪引用和 refs/ 下更明确的名字有更高优先级。
   if git show-ref --verify --quiet -- "$name" 2>/dev/null ||
@@ -38,7 +56,17 @@ check_ref_name() {
     return 0
   fi
 
-  echo "错误: 分支和标签同名: $name。请明确使用 refs/heads/$1 或 refs/tags/$1" >&2
+  if [[ -z "$remote" ]]; then
+    echo "错误: 分支和标签同名: $name。请明确使用 refs/heads/$1 或 refs/tags/$1" >&2
+  else
+    local suffix="${1:${#name}}" choices=""
+    for ref in "$head" "$tag" "$remote"; do
+      [[ -n "$ref" ]] || continue
+      if [[ -n "$choices" ]]; then choices+=" 或 "; fi
+      choices+="$ref$suffix"
+    done
+    echo "错误: 引用简写不唯一: $name。请明确使用 $choices" >&2
+  fi
   exit 3
 }
 
