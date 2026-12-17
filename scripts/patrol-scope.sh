@@ -183,7 +183,8 @@ echo
 
 NEW_COUNT=$(scope_diff --name-status --diff-filter=A | wc -l | tr -d ' ')
 ALL_COUNT=$(scope_diff --name-only | wc -l | tr -d ' ')
-echo "=== 汇总: 提交 $(git rev-list --count "$BASE..$TARGET" --) 笔 · 变更 $ALL_COUNT 文件 · 其中新增 $NEW_COUNT ==="
+COMMIT_COUNT=$(git rev-list --count "$BASE..$TARGET" --)
+echo "=== 汇总: 提交 $COMMIT_COUNT 笔 · 变更 $ALL_COUNT 文件 · 其中新增 $NEW_COUNT ==="
 
 # 仅补充已生成的报告。不改动两个引用或原有清单，也不把祖先检查失败当作分叉。
 if [[ "$SHALLOW" == false && "$BASE" != "$TARGET" ]]; then

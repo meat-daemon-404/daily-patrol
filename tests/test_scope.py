@@ -1,6 +1,7 @@
 """Run with python3 tests/test_scope.py. Requires Bash and Git."""
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -53,6 +54,38 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(output, self.scope("HEAD~1"))
         self.assertEqual(before, self.git("status", "--porcelain"))
         self.assertEqual((self.root / "main").read_text(), "dirty")
+
+    @unittest.skipIf(os.name == "nt", "the POSIX Git shim uses executable bits")
+    def test_commit_count_failure_does_not_report_success(self):
+        args = ("HEAD~1", "HEAD")
+        healthy = self.scope(*args)
+        self.assertIn("=== 汇总: 提交 1 笔", healthy)
+
+        shim = self.root / "fixture-bin"
+        shim.mkdir()
+        unavailable = shim / "empty-objects"
+        unavailable.mkdir()
+        path = shim / "git"
+        path.write_text(
+            "#!/usr/bin/env bash\n"
+            "if [[ \"$1\" == rev-list && \"$2\" == --count ]]; then\n"
+            "  export GIT_OBJECT_DIRECTORY=\"$PATROL_COUNT_TEST_OBJECTS\"\n"
+            "fi\n"
+            "exec \"$PATROL_COUNT_TEST_GIT\" \"$@\"\n",
+            encoding="utf-8",
+        )
+        path.chmod(0o700)
+        git = shutil.which("git", path=self.env["PATH"])
+        self.assertIsNotNone(git)
+        env = dict(self.env, PATH=str(shim) + os.pathsep + self.env["PATH"],
+                   PATROL_COUNT_TEST_GIT=git, PATROL_COUNT_TEST_OBJECTS=str(unavailable),
+                   LC_ALL="C")
+        result = subprocess.run(["bash", SCRIPT, *args], cwd=self.root,
+                                env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 128, result.stderr)
+        self.assertIn("fatal:", result.stderr)
+        self.assertEqual(result.stdout, healthy.split("=== 汇总:", 1)[0])
+
 
     def test_branch_and_tag_with_the_same_name_require_explicit_refs(self):
         self.git("branch", "release")  # branch at HEAD, annotated tag at HEAD~1
