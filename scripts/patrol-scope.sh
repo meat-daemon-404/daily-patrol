@@ -70,7 +70,34 @@ check_ref_name() {
   exit 3
 }
 
+# 十六进制简写也可能与合法 ref 同名。Git 会优先解析 ref 并仅警告，
+# 巡查报告不能把上一轮的短提交 ID 悄悄当成另一个提交。只核对可能
+# 解析为提交的对象；同目标、完整对象 ID 和明确 ref 保持原有语义。
+check_hex_object_ref_collision() {
+  local name="${1%%[~^]*}" ref selected candidates id commit suffix
+  [[ "$name" =~ ^[0-9a-fA-F]{4,64}$ ]] || return 0
+  # 多个 ref 同名时，默认的歧义警告会让 symbolic-full-name 返回空；
+  # 此处只取 Git 实际选择的高优先级 ref，不修改用户配置。
+  ref=$(git -c core.warnAmbiguousRefs=false rev-parse --symbolic-full-name --verify --end-of-options "$name" 2>/dev/null) || return 0
+  [[ -n "$ref" ]] || return 0
+  if [[ "$name" =~ ^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$ ]] &&
+     [[ "$(git rev-parse --verify --end-of-options "$name" 2>/dev/null)" == "$(printf '%s' "$name" | tr 'A-F' 'a-f')" ]]; then
+    return 0
+  fi
+  selected=$(GIT_NO_LAZY_FETCH=1 git rev-parse --verify --end-of-options "${name}^{commit}" 2>/dev/null) || selected=""
+  candidates=$(GIT_NO_LAZY_FETCH=1 git rev-parse --disambiguate="$name" 2>/dev/null) || return 0
+  while IFS= read -r id; do
+    [[ -n "$id" ]] || continue
+    commit=$(GIT_NO_LAZY_FETCH=1 git rev-parse --verify --end-of-options "${id}^{commit}" 2>/dev/null) || continue
+    [[ "$commit" != "$selected" ]] || continue
+    suffix="${1:${#name}}"
+    echo "错误: 引用与对象 ID 简写不唯一: $name。请明确使用 $ref$suffix 或完整对象 ID（如 $id$suffix）。" >&2
+    exit 3
+  done <<< "$candidates"
+}
+
 check_ref_name "$BRANCH"
+check_hex_object_ref_collision "$BRANCH"
 TARGET=$(git rev-parse --verify --end-of-options "${BRANCH}^{commit}" 2>/dev/null) || { echo "错误: 分支/引用不存在: $BRANCH" >&2; exit 3; }
 
 # git --before 会自动归一化不存在的日期（如 2 月 30 日），导致漏报提交。
@@ -118,6 +145,7 @@ if [[ "$SINCE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
   fi
 else
   check_ref_name "$SINCE"
+  check_hex_object_ref_collision "$SINCE"
   BASE=$(git rev-parse --verify --end-of-options "${SINCE}^{commit}" 2>/dev/null) || { echo "错误: 基线引用不存在: $SINCE" >&2; exit 3; }
 fi
 

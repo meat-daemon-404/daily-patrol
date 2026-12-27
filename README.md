@@ -34,6 +34,8 @@ If a local branch and tag share a name, use a full ref for the baseline or targe
 
 A remote-tracking shorthand also needs an explicit ref when a local branch or tag shares that name. For example, use `refs/remotes/origin/main` or `refs/tags/origin/main` rather than an ambiguous `origin/main`. A remote default such as `origin` can be written `refs/remotes/origin/HEAD` when that symbolic ref is present.
 
+A hexadecimal shorthand that names a ref and abbreviates a different commit (or a tag object pointing to one) is also rejected. Use the explicit ref or the full object ID (keeping any revision suffix). An ordinary hex-named ref with no competing commit destination, or a ref pointing to the same commit, still works.
+
 Use `bash <path-to-script> <since-ref|YYYY-MM-DD> [target]`. The baseline can be a commit, tag, or branch. A date selects the last commit by the end of that day in local time on the target history. The target defaults to `HEAD`. Invalid calendar dates (for example, `2025-02-29`) exit with status 2 instead of silently selecting a different baseline.
 
 If the baseline is not an ancestor of the target, Patrol notes the difference on stderr: the commit list contains commits reachable from the target but not from the baseline, while the file list compares the two snapshots. It does not pick a different baseline. Shallow repositories retain the separate limited-history notice.
