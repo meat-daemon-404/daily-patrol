@@ -40,7 +40,7 @@ If the baseline is not an ancestor of the target, Patrol notes the difference on
 
 The report covers the whole repository even when run from a subdirectory. Git-detected renames (`R`) count as one change, not as new files. These rules hold regardless of your `diff.relative` and `diff.renames` settings. A valid `diff.orderFile` still controls ordering. If the configured file is missing from an otherwise accessible directory, Patrol warns and uses the default order without changing Git settings.
 
-Patrol prints the baseline date and one-line commit summaries without invoking signature verification, even when `log.showSignature` is enabled locally. It does not modify that Git setting or assess signature validity.
+Patrol prints the baseline date and one-line commit summaries without invoking signature verification, even when `log.showSignature` is enabled locally. Summaries remain plain UTF-8 text suitable for Markdown even when Git color is forced on. Patrol does not change these Git settings or assess signature validity.
 
 A changed submodule commit counts as one changed path, even when `diff.ignoreSubmodules` or a per-submodule ignore rule hides it from normal diffs. The report compares only the recorded commits; it does not fetch or inspect files inside submodules.
 

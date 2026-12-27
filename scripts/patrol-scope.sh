@@ -170,8 +170,8 @@ fi
 echo
 
 echo "=== 新增提交（自基线以来） ==="
-# 报告标题为 UTF-8，提交摘要也需使用同一编码。
-report_git log --encoding=UTF-8 --no-show-signature --oneline "$BASE..$TARGET" --
+# 报告供文本/Markdown 使用；提交摘要统一 UTF-8，并禁止 Git 颜色转义。
+report_git log --encoding=UTF-8 --no-color --no-show-signature --oneline "$BASE..$TARGET" --
 echo
 
 echo "=== 变更文件（A=新增 M=修改 D=删除） ==="
