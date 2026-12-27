@@ -154,6 +154,81 @@ class ScopeTest(unittest.TestCase):
                 report = self.scope("refs/tags/release", alias)
                 self.assertIn(f"目标: {alias} ({short})", report)
 
+    def test_hex_object_abbreviation_shadowed_by_a_ref_requires_explicit_choice(self):
+        old = self.git("rev-parse", "HEAD~1")
+        head = self.git("rev-parse", "HEAD")
+        name = old[:7]
+
+        # A printed short commit ID can also be a perfectly legal branch, tag,
+        # remote shorthand or custom ref, pointing at a different commit.
+        for ref in (f"refs/heads/{name}", f"refs/tags/{name}", f"refs/remotes/{name}", f"refs/{name}"):
+            self.git("update-ref", ref, head)
+            try:
+                for warnings in ("true", "false"):
+                    self.git("config", "core.warnAmbiguousRefs", warnings)
+                    for args in ((name,), (name + "^0",), (old, name),
+                                 (old, name + "^0")):
+                        with self.subTest(ref=ref, args=args, warnings=warnings):
+                            self.assertEqual(self.scope(*args, status=3,
+                                                         errors=("对象 ID 简写不唯一", ref, old)), "")
+                self.assertIn("提交 1 笔", self.scope(old, "main"))
+                self.assertIn("提交 0 笔", self.scope(ref, "main"))
+            finally:
+                self.git("update-ref", "-d", ref)
+
+        # No ambiguous commit destination if the ref resolves to the same
+        # commit, or if the hex prefix identifies only a blob.
+        self.git("update-ref", f"refs/heads/{name}", old)
+        self.assertEqual(self.scope(name), self.scope(old))
+        blob_prefix = self.git("rev-parse", "HEAD:main")[:12]
+        self.git("update-ref", f"refs/heads/{blob_prefix}", head)
+        self.assertIn("提交 0 笔", self.scope(blob_prefix))
+
+    def test_hex_collision_with_higher_priority_ref_and_ambiguous_warnings(self):
+        old = self.git("rev-parse", "HEAD~1")
+        head = self.git("rev-parse", "HEAD")
+        name = old[:7]
+        custom = f"refs/{name}"
+        self.git("update-ref", custom, head)
+        for lower in (f"refs/heads/{name}", f"refs/tags/{name}", f"refs/remotes/{name}"):
+            self.git("update-ref", lower, old)
+            try:
+                for warnings in ("true", "false"):
+                    self.git("config", "core.warnAmbiguousRefs", warnings)
+                    for args in ((name,), (name + "^0",), (old, name),
+                                 (old, name + "^0")):
+                        with self.subTest(lower=lower, warnings=warnings, args=args):
+                            self.assertEqual(self.scope(*args, status=3,
+                                                        errors=("对象 ID 简写不唯一", custom, old)), "")
+                    self.assertIn("提交 1 笔", self.scope(old, "main"))
+                    self.assertIn("提交 0 笔", self.scope(custom, "main"))
+                    self.assertEqual(self.git("config", "core.warnAmbiguousRefs"), warnings)
+            finally:
+                self.git("update-ref", "-d", lower)
+
+        # Multiple names are not themselves a new object collision when the
+        # highest-priority ref points at the very same commit as the prefix.
+        self.git("update-ref", custom, old)
+        self.git("update-ref", f"refs/heads/{name}", head)
+        self.git("config", "core.warnAmbiguousRefs", "true")
+        self.assertEqual(self.scope(name), self.scope(old))
+
+    def test_hex_tag_object_diagnostic_preserves_revision_suffix(self):
+        old = self.git("rev-parse", "HEAD~1")
+        tag_object = self.git("rev-parse", "refs/tags/release")
+        name = tag_object[:7]
+        self.git("tag", "-a", name, "-m", "different tagged commit", "HEAD")
+        ref = f"refs/tags/{name}"
+        for warnings in ("true", "false"):
+            self.git("config", "core.warnAmbiguousRefs", warnings)
+            for suffix in ("^0", "^{tag}"):
+                with self.subTest(warnings=warnings, suffix=suffix):
+                    self.assertEqual(self.scope(name + suffix, "main", status=3,
+                                                errors=("对象 ID 简写不唯一", ref + suffix,
+                                                        tag_object + suffix)), "")
+                    self.assertEqual(self.scope(tag_object + suffix), self.scope(old))
+                    self.assertIn("提交 0 笔", self.scope(ref + suffix, "main"))
+
     def test_non_ancestor_scope_explains_commits_and_file_diff(self):
         self.git("branch", "baseline")
         self.git("switch", "-qc", "target", "release")
