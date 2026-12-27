@@ -232,6 +232,53 @@ class ScopeTest(unittest.TestCase):
                 self.assertEqual(self.scope("HEAD~2"), expected)
                 self.assertEqual(self.git("config", "i18n.logOutputEncoding"), encoding)
 
+    @unittest.skipIf(os.name == "nt", "the POSIX Git verifier fixture uses executable bits")
+    def test_signature_display_config_does_not_change_report(self):
+        # Synthetic signed objects exercise Git's display path without any
+        # real private key, trust store, or signature-verification service.
+        for day in (3, 4):
+            old = self.git("rev-parse", "HEAD")
+            (self.root / f"day-{day}.txt").write_text(f"day {day}")
+            self.git("add", ".")
+            tree = self.git("write-tree")
+            identity = f"Scope Test <scope@example.invalid> {1735862400 + (day - 3) * 86400} +0000"
+            payload = (
+                f"tree {tree}\nparent {old}\n"
+                f"author {identity}\ncommitter {identity}\n"
+                "gpgsig -----BEGIN PGP SIGNATURE-----\n"
+                " \n AAAA\n -----END PGP SIGNATURE-----\n\n"
+                f"day {day} (synthetic signature)\n"
+            )
+            commit = subprocess.run(["git", "hash-object", "-t", "commit", "-w", "--stdin"],
+                                    cwd=self.root, env=self.env, text=True,
+                                    input=payload, capture_output=True, check=True).stdout.strip()
+            self.git("update-ref", "refs/heads/main", commit)
+        marker = self.root / ".git" / "verifications"
+        verifier = self.root / ".git" / "verifier"
+        verifier.write_text("#!/bin/sh\nprintf 'verify\\n' >> \"$PATROL_VERIFY_LOG\"\n"
+                            "printf 'synthetic signature check\\n' >&2\nexit 1\n")
+        verifier.chmod(0o700)
+        self.env["PATROL_VERIFY_LOG"] = str(marker)
+        self.git("config", "gpg.format", "openpgp")
+        self.git("config", "gpg.program", str(verifier))
+        self.git("config", "log.showSignature", "false")
+        baseline = self.scope("HEAD~1")
+        self.assertIn("day 4 (synthetic signature)", baseline)
+        self.assertIn("提交 1 笔 · 变更 1 文件 · 其中新增 1", baseline)
+        self.assertFalse(marker.exists())
+
+        self.git("config", "log.showSignature", "true")
+        # Positive control: Git's ordinary log really invokes this verifier.
+        self.assertIn("synthetic signature check", self.git("log", "-1", "--oneline"))
+        self.assertTrue(marker.exists())
+        marker.unlink()
+        status_before = self.git("status", "--porcelain")
+        for baseline_arg in ("HEAD~1", "2025-01-03"):
+            self.assertEqual(self.scope(baseline_arg), baseline)
+            self.assertFalse(marker.exists())
+        self.assertEqual(self.git("config", "--get", "log.showSignature"), "true")
+        self.assertEqual(self.git("status", "--porcelain"), status_before)
+
     def test_committed_submodule_pins_are_never_hidden(self):
         # Synthetic gitlinks: no clone, checkout or access to another repository.
         old = self.git("rev-parse", "HEAD~1")

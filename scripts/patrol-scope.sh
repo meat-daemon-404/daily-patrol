@@ -151,7 +151,8 @@ report_git() {
 }
 
 BASE_SHORT=$(git rev-parse --short "$BASE")
-BASE_DATE=$(report_git show -s --format=%ci "$BASE")
+# 按报告格式只读取日期/提交摘要，不触发 log.showSignature 的签名验证输出。
+BASE_DATE=$(report_git show -s --no-show-signature --format=%ci "$BASE")
 SHALLOW=$(git rev-parse --is-shallow-repository)
 
 # 清单和计数统一比较整个仓库，不受 diff.relative 和 diff.renames 偏好影响。
@@ -170,7 +171,7 @@ echo
 
 echo "=== 新增提交（自基线以来） ==="
 # 报告标题为 UTF-8，提交摘要也需使用同一编码。
-report_git log --encoding=UTF-8 --oneline "$BASE..$TARGET" --
+report_git log --encoding=UTF-8 --no-show-signature --oneline "$BASE..$TARGET" --
 echo
 
 echo "=== 变更文件（A=新增 M=修改 D=删除） ==="
