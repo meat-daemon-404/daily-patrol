@@ -232,6 +232,25 @@ class ScopeTest(unittest.TestCase):
                 self.assertEqual(self.scope("HEAD~2"), expected)
                 self.assertEqual(self.git("config", "i18n.logOutputEncoding"), encoding)
 
+    def test_commit_summaries_are_plain_text_even_with_forced_git_color(self):
+        (self.root / "third file").write_text("more")
+        self.git("add", ".")
+        self.git("commit", "-qm", "third commit")
+        self.git("tag", "latest", "HEAD")
+        for decoration in ("no", "full"):
+            self.git("config", "log.decorate", decoration)
+            expected = self.scope("HEAD~2")
+            for key in ("color.ui", "color.diff"):
+                with self.subTest(decoration=decoration, color=key):
+                    self.git("config", key, "always")
+                    # Positive control: the user's normal log really emits ANSI.
+                    self.assertIn("\x1b[", self.git("log", "-1", "--oneline"))
+                    report = self.scope("HEAD~2")
+                    self.assertNotIn("\x1b[", report)
+                    self.assertEqual(report, expected)
+                    self.assertEqual(self.git("config", "--get", key), "always")
+                    self.git("config", "--unset", key)
+
     @unittest.skipIf(os.name == "nt", "the POSIX Git verifier fixture uses executable bits")
     def test_signature_display_config_does_not_change_report(self):
         # Synthetic signed objects exercise Git's display path without any
